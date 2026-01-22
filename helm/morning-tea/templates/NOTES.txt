@@ -1,0 +1,69 @@
+
+================================================================================
+                         MORNING TEA DEPLOYMENT
+================================================================================
+
+Thank you for installing {{ .Chart.Name }}!
+
+{{- if .Values.api.enabled }}
+
+API Server:
+{{- if .Values.api.ingress.enabled }}
+{{- range $host := .Values.api.ingress.hosts }}
+  URL: https://{{ $host.host }}
+{{- end }}
+{{- else }}
+  Get the API URL:
+  {{- if contains "NodePort" .Values.api.service.type }}
+    export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "morning-tea.fullname" . }}-api)
+    export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
+    echo "API URL: http://$NODE_IP:$NODE_PORT"
+  {{- else if contains "LoadBalancer" .Values.api.service.type }}
+    NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+    Watch status: kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "morning-tea.fullname" . }}-api
+  {{- else if contains "ClusterIP" .Values.api.service.type }}
+    kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "morning-tea.fullname" . }}-api 8000:{{ .Values.api.service.port }}
+    echo "API URL: http://localhost:8000"
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{- if .Values.scheduler.enabled }}
+
+Scheduler Worker: Running (checks every 60s for due briefings)
+{{- end }}
+
+{{- if .Values.liveMode.enabled }}
+
+Live Mode Worker: Running (polls every 5m for real-time alerts)
+{{- end }}
+
+================================================================================
+                              QUICK START
+================================================================================
+
+1. Set up Telegram webhook:
+   curl -X POST "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook?url=<API_URL>/api/v1/telegram/webhook"
+
+2. Test the API:
+   curl <API_URL>/health/detailed
+
+3. View logs:
+   kubectl logs -f -l app.kubernetes.io/name={{ include "morning-tea.name" . }} -n {{ .Release.Namespace }}
+
+================================================================================
+                              COMPONENTS
+================================================================================
+
+| Component  | Replicas | Status  |
+|------------|----------|---------|
+| API        | {{ .Values.api.replicaCount }}        | {{ if .Values.api.enabled }}Enabled{{ else }}Disabled{{ end }} |
+| Scheduler  | {{ .Values.scheduler.replicaCount }}        | {{ if .Values.scheduler.enabled }}Enabled{{ else }}Disabled{{ end }} |
+| Live Mode  | {{ .Values.liveMode.replicaCount }}        | {{ if .Values.liveMode.enabled }}Enabled{{ else }}Disabled{{ end }} |
+| PostgreSQL | 1        | {{ if .Values.postgresql.enabled }}Enabled{{ else }}External{{ end }} |
+| Redis      | 1        | {{ if .Values.redis.enabled }}Enabled{{ else }}External{{ end }} |
+
+================================================================================
+
+For more information, visit: https://github.com/morning-tea/morning-tea
+

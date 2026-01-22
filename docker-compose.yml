@@ -1,0 +1,249 @@
+version: '3.8'
+
+services:
+  # =============================================================================
+  # API Server - Handles webhooks, OAuth callbacks, health checks
+  # =============================================================================
+  api:
+    build: .
+    container_name: morning-tea-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/morning_tea
+      - REDIS_URL=redis://redis:6379/0
+      - DEBUG=true
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Scheduler Worker - Handles daily briefing scheduling and generation
+  # =============================================================================
+  scheduler:
+    build: .
+    container_name: morning-tea-scheduler
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/morning_tea
+      - REDIS_URL=redis://redis:6379/0
+      - WORKER_TYPE=scheduler
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: python -c "import asyncio; from app.worker import run_scheduler; asyncio.run(run_scheduler())"
+    restart: unless-stopped
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Live Mode Worker - Handles real-time alerts and event processing (Pro)
+  # =============================================================================
+  live-mode:
+    build: .
+    container_name: morning-tea-live-mode
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/morning_tea
+      - REDIS_URL=redis://redis:6379/0
+      - WORKER_TYPE=live_mode
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: python -c "import asyncio; from app.worker import run_live_mode; asyncio.run(run_live_mode())"
+    restart: unless-stopped
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Combined Worker - Runs both scheduler and live mode (alternative to separate)
+  # =============================================================================
+  worker:
+    build: .
+    container_name: morning-tea-worker
+    profiles:
+      - combined
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/morning_tea
+      - REDIS_URL=redis://redis:6379/0
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: python -m app.worker
+    restart: unless-stopped
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Database Migration Runner - One-off container for migrations
+  # =============================================================================
+  migrate:
+    build: .
+    container_name: morning-tea-migrate
+    profiles:
+      - tools
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/morning_tea
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    command: alembic upgrade head
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # PostgreSQL Database
+  # =============================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: morning-tea-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=morning_tea
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d morning_tea"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Redis - Queues, Rate Limiting, Sessions
+  # =============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: morning-tea-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Redis Commander - Web UI for Redis (development only)
+  # =============================================================================
+  redis-ui:
+    image: rediscommander/redis-commander:latest
+    container_name: morning-tea-redis-ui
+    profiles:
+      - dev
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # pgAdmin - Web UI for PostgreSQL (development only)
+  # =============================================================================
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: morning-tea-pgadmin
+    profiles:
+      - dev
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@morning-tea.local
+      - PGADMIN_DEFAULT_PASSWORD=admin
+      - PGADMIN_CONFIG_SERVER_MODE=False
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - db
+    restart: unless-stopped
+    networks:
+      - morning-tea-network
+
+  # =============================================================================
+  # Ngrok - Expose local webhook endpoints for development
+  # =============================================================================
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: morning-tea-ngrok
+    profiles:
+      - dev
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN:-}
+    command: http api:8000 --log stdout
+    ports:
+      - "4040:4040"
+    depends_on:
+      - api
+    networks:
+      - morning-tea-network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+networks:
+  morning-tea-network:
+    driver: bridge
+    name: morning-tea-network

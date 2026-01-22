@@ -1,0 +1,307 @@
+# Morning Tea Helm Chart Values
+# ================================
+
+# Global settings
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+
+# Common settings for all components
+common:
+  labels: {}
+  annotations: {}
+
+# =============================================================================
+# API Server
+# =============================================================================
+api:
+  enabled: true
+  replicaCount: 2
+
+  image:
+    repository: morning-tea/api
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8000
+    annotations: {}
+
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+      cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    hosts:
+      - host: api.morning-tea.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: morning-tea-api-tls
+        hosts:
+          - api.morning-tea.example.com
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /health/detailed
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# =============================================================================
+# Scheduler Worker
+# =============================================================================
+scheduler:
+  enabled: true
+  replicaCount: 1  # Only 1 replica to avoid duplicate processing
+
+  image:
+    repository: morning-tea/api
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  command:
+    - python
+    - -c
+    - "import asyncio; from app.worker import run_scheduler; asyncio.run(run_scheduler())"
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 300m
+      memory: 512Mi
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# =============================================================================
+# Live Mode Worker
+# =============================================================================
+liveMode:
+  enabled: true
+  replicaCount: 1  # Only 1 replica to avoid duplicate processing
+
+  image:
+    repository: morning-tea/api
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  command:
+    - python
+    - -c
+    - "import asyncio; from app.worker import run_live_mode; asyncio.run(run_live_mode())"
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 300m
+      memory: 512Mi
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# =============================================================================
+# Database Configuration
+# =============================================================================
+postgresql:
+  enabled: true
+  auth:
+    username: morning_tea
+    password: ""  # Set via --set or secrets
+    database: morning_tea
+  primary:
+    persistence:
+      enabled: true
+      size: 10Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# External database (if postgresql.enabled=false)
+externalDatabase:
+  host: ""
+  port: 5432
+  username: morning_tea
+  password: ""
+  database: morning_tea
+  sslMode: require
+
+# =============================================================================
+# Redis Configuration
+# =============================================================================
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: true
+    password: ""  # Set via --set or secrets
+  master:
+    persistence:
+      enabled: true
+      size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+# External Redis (if redis.enabled=false)
+externalRedis:
+  host: ""
+  port: 6379
+  password: ""
+
+# =============================================================================
+# Application Configuration
+# =============================================================================
+config:
+  # App settings
+  appName: "Morning Tea"
+  debug: false
+  secretKey: ""  # REQUIRED: Set via --set or secrets
+
+  # LLM Provider
+  llm:
+    provider: openai
+    model: gpt-4o-mini
+    apiKey: ""  # REQUIRED: Set via --set or secrets
+
+  # Telegram
+  telegram:
+    botToken: ""  # REQUIRED: Set via --set or secrets
+    webhookUrl: ""  # e.g., https://api.morning-tea.example.com/api/v1/telegram/webhook
+
+  # WhatsApp (Pro feature)
+  whatsapp:
+    apiUrl: "https://graph.facebook.com/v18.0"
+    phoneNumberId: ""
+    accessToken: ""
+
+  # OAuth - Google
+  google:
+    clientId: ""
+    clientSecret: ""
+    redirectUri: ""
+
+  # OAuth - Slack
+  slack:
+    clientId: ""
+    clientSecret: ""
+    redirectUri: ""
+
+  # OAuth - Jira
+  jira:
+    clientId: ""
+    clientSecret: ""
+    redirectUri: ""
+
+  # Scheduling defaults
+  scheduling:
+    defaultBriefingHour: 7
+    defaultBriefingMinute: 0
+    defaultTimezone: "UTC"
+
+  # Limits
+  limits:
+    freeMaxIntegrations: 2
+    proPriceMonthly: 6.99
+
+  # Live Mode
+  liveMode:
+    cooldownSeconds: 1800
+    quietHoursStart: 22
+    quietHoursEnd: 7
+
+# =============================================================================
+# Secrets (use external secrets manager in production)
+# =============================================================================
+secrets:
+  # Create secret from values (not recommended for production)
+  create: true
+  # Use existing secret
+  existingSecret: ""
+
+# =============================================================================
+# Service Account
+# =============================================================================
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# =============================================================================
+# Pod Disruption Budget
+# =============================================================================
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+  # maxUnavailable: 1
+
+# =============================================================================
+# Network Policies
+# =============================================================================
+networkPolicy:
+  enabled: false
+  ingress: []
+  egress: []
+
+# =============================================================================
+# Migrations Job
+# =============================================================================
+migrations:
+  enabled: true
+  image:
+    repository: morning-tea/api
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  command:
+    - alembic
+    - upgrade
+    - head
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300

@@ -1,0 +1,73 @@
+# Development environment values
+# Usage: helm install morning-tea ./helm/morning-tea -f ./helm/morning-tea/values-dev.yaml
+
+api:
+  replicaCount: 1
+  autoscaling:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  ingress:
+    enabled: false
+
+scheduler:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 100m
+      memory: 256Mi
+
+liveMode:
+  enabled: false  # Disable in dev
+
+postgresql:
+  enabled: true
+  auth:
+    password: "devpassword123"
+  primary:
+    persistence:
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+redis:
+  enabled: true
+  auth:
+    password: "devpassword123"
+  master:
+    persistence:
+      size: 500Mi
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+
+config:
+  debug: true
+  secretKey: "dev-secret-key-change-in-production"
+  llm:
+    provider: openai
+    model: gpt-4o-mini
+    apiKey: ""  # Set via --set config.llm.apiKey=xxx
+
+podDisruptionBudget:
+  enabled: false
+
+migrations:
+  enabled: true

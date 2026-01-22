@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "morning-tea.configMapName" . }}
+  labels:
+    {{- include "morning-tea.labels" . | nindent 4 }}
+data:
+  APP_NAME: {{ .Values.config.appName | quote }}
+  DEBUG: {{ .Values.config.debug | quote }}
+
+  # LLM
+  LLM_PROVIDER: {{ .Values.config.llm.provider | quote }}
+  LLM_MODEL: {{ .Values.config.llm.model | quote }}
+
+  # Telegram
+  TELEGRAM_WEBHOOK_URL: {{ .Values.config.telegram.webhookUrl | quote }}
+
+  # WhatsApp
+  WHATSAPP_API_URL: {{ .Values.config.whatsapp.apiUrl | quote }}
+  WHATSAPP_PHONE_NUMBER_ID: {{ .Values.config.whatsapp.phoneNumberId | quote }}
+
+  # OAuth Redirect URIs
+  GOOGLE_REDIRECT_URI: {{ .Values.config.google.redirectUri | quote }}
+  SLACK_REDIRECT_URI: {{ .Values.config.slack.redirectUri | quote }}
+  JIRA_REDIRECT_URI: {{ .Values.config.jira.redirectUri | quote }}
+
+  # Scheduling
+  DEFAULT_BRIEFING_HOUR: {{ .Values.config.scheduling.defaultBriefingHour | quote }}
+  DEFAULT_BRIEFING_MINUTE: {{ .Values.config.scheduling.defaultBriefingMinute | quote }}
+  DEFAULT_TIMEZONE: {{ .Values.config.scheduling.defaultTimezone | quote }}
+
+  # Limits
+  FREE_MAX_INTEGRATIONS: {{ .Values.config.limits.freeMaxIntegrations | quote }}
+  PRO_PRICE_MONTHLY: {{ .Values.config.limits.proPriceMonthly | quote }}
+
+  # Live Mode
+  LIVE_MODE_COOLDOWN_SECONDS: {{ .Values.config.liveMode.cooldownSeconds | quote }}
+  QUIET_HOURS_START: {{ .Values.config.liveMode.quietHoursStart | quote }}
+  QUIET_HOURS_END: {{ .Values.config.liveMode.quietHoursEnd | quote }}

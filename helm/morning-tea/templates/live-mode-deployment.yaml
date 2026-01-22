@@ -1,0 +1,120 @@
+{{- if .Values.liveMode.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "morning-tea.fullname" . }}-live-mode
+  labels:
+    {{- include "morning-tea.liveMode.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.liveMode.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "morning-tea.liveMode.selectorLabels" . | nindent 6 }}
+  strategy:
+    type: Recreate  # Only one instance should run at a time
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.common.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "morning-tea.liveMode.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- include "morning-tea.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "morning-tea.serviceAccountName" . }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: live-mode
+          image: "{{ .Values.global.imageRegistry }}{{ .Values.liveMode.image.repository }}:{{ .Values.liveMode.image.tag }}"
+          imagePullPolicy: {{ .Values.liveMode.image.pullPolicy }}
+          command:
+            {{- toYaml .Values.liveMode.command | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "morning-tea.configMapName" . }}
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: DATABASE_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: REDIS_PASSWORD
+            - name: DATABASE_URL
+              value: {{ include "morning-tea.databaseUrl" . | quote }}
+            - name: REDIS_URL
+              value: {{ include "morning-tea.redisUrl" . | quote }}
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: SECRET_KEY
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: LLM_API_KEY
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: TELEGRAM_BOT_TOKEN
+            - name: WHATSAPP_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: WHATSAPP_ACCESS_TOKEN
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: GOOGLE_CLIENT_ID
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: GOOGLE_CLIENT_SECRET
+            - name: SLACK_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: SLACK_CLIENT_ID
+            - name: SLACK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: SLACK_CLIENT_SECRET
+            - name: JIRA_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: JIRA_CLIENT_ID
+            - name: JIRA_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "morning-tea.secretName" . }}
+                  key: JIRA_CLIENT_SECRET
+          resources:
+            {{- toYaml .Values.liveMode.resources | nindent 12 }}
+      {{- with .Values.liveMode.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.liveMode.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.liveMode.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
